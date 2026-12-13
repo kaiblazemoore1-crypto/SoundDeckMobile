@@ -213,8 +213,9 @@ mobile_ui = r'''    private fun buildInterface() {
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(98, 230, 197))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    globalVolume = progress / 1000f
-                    volumeLabel.text = "MASTER  " + progress + " / 1000"
+                    // 0–1000 maps to 0–4x digital gain for much louder quiet clips.
+                    globalVolume = (progress / 1000f) * 4.0f
+                    volumeLabel.text = "MASTER  " + progress + " / 1000  •  UP TO 4X BOOST"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -414,11 +415,11 @@ pcm = pcm.replace(
 )
 pcm = pcm.replace(
     "volume = volume.coerceIn(0f, 1f)",
-    "volume = volume().coerceIn(0f, 1f)"
+    "volume = volume().coerceIn(0f, 4f)"
 )
 pcm = pcm.replace(
     "convertToTargetPcm(bytes, rate, channels, encoding, volume)",
-    "convertToTargetPcm(bytes, rate, channels, encoding, volume().coerceIn(0f, 1f))"
+    "convertToTargetPcm(bytes, rate, channels, encoding, volume().coerceIn(0f, 4f))"
 )
 if "suspend fun stream(file: File, track: AudioTrack, volume: () -> Float)" not in pcm:
     raise SystemExit("Could not update PCM stream volume provider")
