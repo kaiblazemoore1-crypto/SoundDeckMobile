@@ -314,7 +314,7 @@ manifest_file = app_dir / "src/main/AndroidManifest.xml"
 manifest = manifest_file.read_text(encoding="utf-8")
 manifest = manifest.replace('android:label="SoundDeck VR"', 'android:label="SoundDeck Mobile"')
 manifest = re.sub(
-    r'    <activity android:name="\.MainActivity".*?</activity>',
+    r'        <activity\b.*?</activity>',
     '''    <activity
             android:name=".MainActivity"
             android:exported="true"
