@@ -1,0 +1,93 @@
+name: Build SoundDeck Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build mobile Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out SoundDeckMobile
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.7.0'
+
+      - name: Extract original SoundDeck Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f SoundDeckMobile_Source.zip
+          mkdir -p _mobile_source
+          unzip -q SoundDeckMobile_Source.zip -d _mobile_source
+          SETTINGS_FILE="$(find _mobile_source -type f -name 'settings.gradle.kts' -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts was not found in the source archive."
+            find _mobile_source -maxdepth 5 -type f | sort | head -100
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project root: $PROJECT_DIR"
+
+      - name: Adapt project for Android phones and tablets
+        run: python3 scripts/prepare_mobile.py "$PROJECT_DIR"
+
+      - name: Verify mobile package and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'namespace = "com.sounddeck.mobile"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'applicationId = "com.sounddeck.mobile"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'android:label="SoundDeck Mobile"' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          grep -q 'android.intent.category.LAUNCHER' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          if grep -R "package com.sounddeck.vr" "$PROJECT_DIR/app/src/main/java"; then
+            echo "ERROR: Old VR package declaration remains."
+            exit 1
+          fi
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace --console=plain assembleDebug
+          APK_SOURCE="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_SOURCE"
+          cp "$APK_SOURCE" "$GITHUB_WORKSPACE/SoundDeckMobile.apk"
+          echo "APK built:"
+          ls -lh "$GITHUB_WORKSPACE/SoundDeckMobile.apk"
+          sha256sum "$GITHUB_WORKSPACE/SoundDeckMobile.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: SoundDeckMobile.apk
+          archive: false
+          if-no-files-found: error
