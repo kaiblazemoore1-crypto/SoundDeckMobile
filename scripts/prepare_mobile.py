@@ -304,6 +304,7 @@ pcm_file.write_text(pcm, encoding="utf-8")
 
 gradle_file = app_dir / "build.gradle.kts"
 gradle = gradle_file.read_text(encoding="utf-8")
+gradle = gradle.replace("compileSdk = 37", "compileSdk = 36")
 gradle = gradle.replace('namespace = "com.sounddeck.vr"', 'namespace = "com.sounddeck.mobile"')
 gradle = gradle.replace('applicationId = "com.sounddeck.vr"', 'applicationId = "com.sounddeck.mobile"')
 gradle = gradle.replace("versionCode = 4", "versionCode = 1")
@@ -360,7 +361,7 @@ Open the Actions tab and run Build SoundDeck Mobile APK. The workflow produces S
 
 - Package: com.sounddeck.mobile
 - Minimum Android: 13 / API 33
-- Compile SDK: 37
+- Compile SDK: 36
 - Java: 17
 """, encoding="utf-8")
 
