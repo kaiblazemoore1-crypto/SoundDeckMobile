@@ -35,7 +35,7 @@ if not main_file.exists() or not pcm_file.exists():
 
 source = main_file.read_text(encoding="utf-8")
 source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
-source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f\n@Volatile private var outputVolume = 0.85f")
+source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f\n@Volatile private var outputVolume = 0.85f\n@Volatile private var loopEnabled = false")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
@@ -138,6 +138,11 @@ mobile_ui = r'''    private fun buildInterface() {
             renderPads()
         }
         val stopButton = makeButton("STOP ALL", "#883C4C") { stopAll() }
+        lateinit var loopButton: Button
+        loopButton = makeButton("LOOP OFF", "#34445D") {
+            loopEnabled = !loopEnabled
+            loopButton.text = if (loopEnabled) "LOOP ON" else "LOOP OFF"
+        }
 
         if (compact) {
             root.addView(searchBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
@@ -148,7 +153,8 @@ mobile_ui = r'''    private fun buildInterface() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             actionRow.addView(favoriteButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-            actionRow.addView(stopButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(8) })
+            actionRow.addView(loopButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(6) })
+            actionRow.addView(stopButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(6) })
             root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(4)
             })
@@ -159,6 +165,7 @@ mobile_ui = r'''    private fun buildInterface() {
             }
             controlRow.addView(searchBox, LinearLayout.LayoutParams(0, dp(46), 1f))
             controlRow.addView(favoriteButton, LinearLayout.LayoutParams(dp(145), dp(46)).apply { leftMargin = dp(8) })
+            controlRow.addView(loopButton, LinearLayout.LayoutParams(dp(112), dp(46)).apply { leftMargin = dp(8) })
             controlRow.addView(stopButton, LinearLayout.LayoutParams(dp(118), dp(46)).apply { leftMargin = dp(8) })
             root.addView(controlRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(4)
@@ -370,18 +377,20 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
                     }
                 }
 
-                coroutineScope {
-                    val speakerPlayback = async(Dispatchers.IO) {
-                        PcmAudioStreamer.stream(file, localTrack) { globalVolume }
-                    }
-                    val microphonePlayback = microphoneTrack?.let { track ->
-                        async(Dispatchers.IO) {
-                            PcmAudioStreamer.stream(file, track) { globalVolume }
+                do {
+                    coroutineScope {
+                        val speakerPlayback = async(Dispatchers.IO) {
+                            PcmAudioStreamer.stream(file, localTrack) { globalVolume }
                         }
+                        val microphonePlayback = microphoneTrack?.let { track ->
+                            async(Dispatchers.IO) {
+                                PcmAudioStreamer.stream(file, track) { globalVolume }
+                            }
+                        }
+                        speakerPlayback.await()
+                        microphonePlayback?.await()
                     }
-                    speakerPlayback.await()
-                    microphonePlayback?.await()
-                }
+                } while (loopEnabled)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
