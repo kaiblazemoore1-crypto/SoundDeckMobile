@@ -361,7 +361,7 @@ Open the Actions tab and run Build SoundDeck Mobile APK. The workflow produces S
 
 - Package: com.sounddeck.mobile
 - Minimum Android: 13 / API 33
-- Compile SDK: 36
+- Compile SDK: 37
 - Java: 17
 """, encoding="utf-8")
 
