@@ -1,0 +1,1 @@
+This file triggers the first SoundDeck Mobile Android APK build. The generated app is a separate mobile package and does not modify SoundDeckVR.
