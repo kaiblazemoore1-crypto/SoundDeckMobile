@@ -304,7 +304,7 @@ pcm_file.write_text(pcm, encoding="utf-8")
 
 gradle_file = app_dir / "build.gradle.kts"
 gradle = gradle_file.read_text(encoding="utf-8")
-gradle = gradle.replace("compileSdk = 37", "compileSdk = 36")
+gradle = gradle.replace("compileSdk = 37", "compileSdk = 37")
 gradle = gradle.replace('namespace = "com.sounddeck.vr"', 'namespace = "com.sounddeck.mobile"')
 gradle = gradle.replace('applicationId = "com.sounddeck.vr"', 'applicationId = "com.sounddeck.mobile"')
 gradle = gradle.replace("versionCode = 4", "versionCode = 1")
