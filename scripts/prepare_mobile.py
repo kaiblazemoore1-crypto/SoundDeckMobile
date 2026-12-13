@@ -35,7 +35,7 @@ if not main_file.exists() or not pcm_file.exists():
 
 source = main_file.read_text(encoding="utf-8")
 source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
-source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f\\n@Volatile private var outputVolume = 0.85f")
+source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f\n@Volatile private var outputVolume = 0.85f")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
