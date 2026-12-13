@@ -2,8 +2,6 @@ name: Inspect and prepare mobile source
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
 
 permissions:
   contents: read
