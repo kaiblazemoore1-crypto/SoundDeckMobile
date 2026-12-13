@@ -34,7 +34,7 @@ if not main_file.exists() or not pcm_file.exists():
     raise SystemExit("Expected SoundDeck Kotlin source files were not found")
 
 source = main_file.read_text(encoding="utf-8")
-source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\\nimport kotlinx.coroutines.async\\nimport kotlinx.coroutines.coroutineScope")
+source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
