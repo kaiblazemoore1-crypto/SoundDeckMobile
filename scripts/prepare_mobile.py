@@ -297,6 +297,109 @@ source = source.replace(
     'setMargins(dp(5), dp(5), dp(5), dp(5))',
     'setMargins(dp(4), dp(4), dp(4), dp(4))'
 )
+mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
+        val sampleRate = 48_000
+        val minimumBuffer = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minimumBuffer <= 0) {
+            throw IllegalStateException("Android could not create a speaker audio buffer: " + minimumBuffer)
+        }
+        val attributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        return AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(maxOf(minimumBuffer * 2, 16 * 1024))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+    }
+
+    private fun playPad(pad: SoundPad) {
+        val file = File(filesDir, "sounds/" + pad.fileName)
+        if (!file.isFile || file.length() <= 0L) {
+            toast("Sound file is missing or empty")
+            return
+        }
+
+        // Local speaker playback must work even when the virtual microphone is
+        // not connected. When it is connected, mirror the same clip to both routes.
+        val handle = virtualMicHandle
+        val playbackVolume = globalVolume
+        val job = appScope.launch {
+            var speakerTrack: AudioTrack? = null
+            var microphoneTrack: AudioTrack? = null
+            try {
+                val localTrack = withContext(Dispatchers.IO) { createSpeakerPlaybackTrack() }
+                speakerTrack = localTrack
+                activeTracks.add(localTrack)
+                localTrack.setVolume(1.0f)
+                localTrack.play()
+
+                if (handle != null) {
+                    microphoneTrack = try {
+                        withContext(Dispatchers.IO) { handle.createManualTrack() }
+                    } catch (error: Exception) {
+                        toast("Playing on this device; microphone route failed: " + (error.message ?: "unknown error"))
+                        null
+                    }
+                    microphoneTrack?.let { track ->
+                        activeTracks.add(track)
+                        track.setVolume(1.0f)
+                        track.play()
+                    }
+                    if (microphoneTrack == null) {
+                        toast("Playing on this device. Reconnect the virtual microphone to send sounds to voice chat.")
+                    }
+                }
+
+                kotlinx.coroutines.coroutineScope {
+                    val speakerPlayback = kotlinx.coroutines.async(Dispatchers.IO) {
+                        PcmAudioStreamer.stream(file, localTrack, playbackVolume)
+                    }
+                    val microphonePlayback = microphoneTrack?.let { track ->
+                        kotlinx.coroutines.async(Dispatchers.IO) {
+                            PcmAudioStreamer.stream(file, track, playbackVolume)
+                        }
+                    }
+                    speakerPlayback.await()
+                    microphonePlayback?.await()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                toast("Sound playback failed: " + (error.message ?: "unknown error"))
+            } finally {
+                listOfNotNull(speakerTrack, microphoneTrack).forEach { activeTrack ->
+                    activeTracks.remove(activeTrack)
+                    withContext(Dispatchers.IO) {
+                        try {
+                            if (activeTrack.playState == AudioTrack.PLAYSTATE_PLAYING) activeTrack.stop()
+                        } catch (_: Exception) { }
+                        try { activeTrack.flush() } catch (_: Exception) { }
+                        try { activeTrack.release() } catch (_: Exception) { }
+                    }
+                }
+            }
+        }
+        playbackJobs.add(job)
+        job.invokeOnCompletion { appScope.launch { playbackJobs.remove(job) } }
+    }
+
+'''
+play_start = source.index("    private fun playPad(pad: SoundPad) {")
+play_end = source.index("    private fun stopAll(", play_start)
+source = source[:play_start] + mobile_playback + source[play_end:]
+
 main_file.write_text(source, encoding="utf-8")
 
 pcm = pcm_file.read_text(encoding="utf-8").replace("package com.sounddeck.vr", "package com.sounddeck.mobile")
