@@ -35,8 +35,7 @@ if not main_file.exists() or not pcm_file.exists():
 
 source = main_file.read_text(encoding="utf-8")
 source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
-source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f
-@Volatile private var outputVolume = 0.85f")
+source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f\\n@Volatile private var outputVolume = 0.85f")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
@@ -432,9 +431,9 @@ if "suspend fun stream(file: File, track: AudioTrack, volume: () -> Float)" not 
     raise SystemExit("Could not update PCM stream volume provider")
 if "volume: () -> Float" not in pcm:
     raise SystemExit("Could not update raw PCM volume provider")
-if "volume = volume().coerceIn(0f, 1f)" not in pcm:
+if "volume = volume().coerceIn(0f, 4f)" not in pcm:
     raise SystemExit("Could not update decoded audio gain")
-if "encoding, volume().coerceIn(0f, 1f)" not in pcm:
+if "encoding, volume().coerceIn(0f, 4f)" not in pcm:
     raise SystemExit("Could not update raw audio gain")
 pcm_file.write_text(pcm, encoding="utf-8")
 
