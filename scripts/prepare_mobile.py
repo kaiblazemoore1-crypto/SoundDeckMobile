@@ -35,7 +35,8 @@ if not main_file.exists() or not pcm_file.exists():
 
 source = main_file.read_text(encoding="utf-8")
 source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
-source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 0.85f")
+source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 4.0f
+@Volatile private var outputVolume = 0.85f")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
@@ -213,9 +214,15 @@ mobile_ui = r'''    private fun buildInterface() {
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(98, 230, 197))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    // 0–1000 maps to 0–4x digital gain for much louder quiet clips.
-                    globalVolume = (progress / 1000f) * 4.0f
-                    volumeLabel.text = "MASTER  " + progress + " / 1000  •  UP TO 4X BOOST"
+                    // Keep the 4x PCM boost active, and change every currently
+                    // playing AudioTrack immediately. This affects audio already in flight,
+                    // not just the next PCM buffer written by the streamer.
+                    globalVolume = 4.0f
+                    outputVolume = progress / 1000f
+                    activeTracks.toList().forEach { track ->
+                        try { track.setVolume(outputVolume) } catch (_: Exception) { }
+                    }
+                    volumeLabel.text = "MASTER  " + progress + " / 1000  •  LIVE VOLUME • UP TO 4X BOOST"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -344,7 +351,7 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
                 val localTrack = withContext(Dispatchers.IO) { createSpeakerPlaybackTrack() }
                 speakerTrack = localTrack
                 activeTracks.add(localTrack)
-                localTrack.setVolume(1.0f)
+                localTrack.setVolume(outputVolume)
                 localTrack.play()
 
                 if (handle != null) {
@@ -356,7 +363,7 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
                     }
                     microphoneTrack?.let { track ->
                         activeTracks.add(track)
-                        track.setVolume(1.0f)
+                        track.setVolume(outputVolume)
                         track.play()
                     }
                     if (microphoneTrack == null) {
