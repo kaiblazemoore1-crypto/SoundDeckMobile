@@ -84,7 +84,7 @@ jobs:
           set -euo pipefail
           cd "$PROJECT_DIR"
           gradle --no-daemon --stacktrace --console=plain assembleDebug
-          APK_SOURCE="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          APK_SOURCE="$PWD/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK_SOURCE"
           cp "$APK_SOURCE" "$GITHUB_WORKSPACE/SoundDeckMobile.apk"
           echo "APK built:"
