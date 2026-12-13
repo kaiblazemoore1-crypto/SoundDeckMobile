@@ -368,7 +368,7 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
                         PcmAudioStreamer.stream(file, localTrack, playbackVolume)
                     }
                     val microphonePlayback = microphoneTrack?.let { track ->
-                        kotlinx.coroutines.async(Dispatchers.IO) {
+                        async(Dispatchers.IO) {
                             PcmAudioStreamer.stream(file, track, playbackVolume)
                         }
                     }
