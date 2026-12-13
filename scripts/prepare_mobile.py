@@ -35,6 +35,7 @@ if not main_file.exists() or not pcm_file.exists():
 
 source = main_file.read_text(encoding="utf-8")
 source = source.replace("import kotlinx.coroutines.cancel", "import kotlinx.coroutines.cancel\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope")
+source = source.replace("private var globalVolume = 0.85f", "@Volatile private var globalVolume = 0.85f")
 start = source.index("    private fun buildInterface() {")
 end = source.index("    private fun renderPads() {", start)
 
@@ -198,7 +199,7 @@ mobile_ui = r'''    private fun buildInterface() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         volumeLabel = TextView(this).apply {
-            text = "MASTER  85%"
+            text = "MASTER  850 / 1000"
             setTextColor(Color.rgb(177, 193, 211))
             textSize = 11f
             gravity = Gravity.CENTER_VERTICAL
@@ -206,14 +207,14 @@ mobile_ui = r'''    private fun buildInterface() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         volumeBar = SeekBar(this).apply {
-            max = 100
-            progress = 85
+            max = 1000
+            progress = 850
             progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(98, 230, 197))
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(98, 230, 197))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    globalVolume = progress / 100f
-                    volumeLabel.text = "MASTER  " + progress + "%"
+                    globalVolume = progress / 1000f
+                    volumeLabel.text = "MASTER  " + progress + " / 1000"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -335,7 +336,6 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
         // Local speaker playback must work even when the virtual microphone is
         // not connected. When it is connected, mirror the same clip to both routes.
         val handle = virtualMicHandle
-        val playbackVolume = globalVolume
         val job = appScope.launch {
             var speakerTrack: AudioTrack? = null
             var microphoneTrack: AudioTrack? = null
@@ -365,11 +365,11 @@ mobile_playback = r'''    private fun createSpeakerPlaybackTrack(): AudioTrack {
 
                 coroutineScope {
                     val speakerPlayback = async(Dispatchers.IO) {
-                        PcmAudioStreamer.stream(file, localTrack, playbackVolume)
+                        PcmAudioStreamer.stream(file, localTrack) { globalVolume }
                     }
                     val microphonePlayback = microphoneTrack?.let { track ->
                         async(Dispatchers.IO) {
-                            PcmAudioStreamer.stream(file, track, playbackVolume)
+                            PcmAudioStreamer.stream(file, track) { globalVolume }
                         }
                     }
                     speakerPlayback.await()
@@ -404,6 +404,30 @@ source = source[:play_start] + mobile_playback + source[play_end:]
 main_file.write_text(source, encoding="utf-8")
 
 pcm = pcm_file.read_text(encoding="utf-8").replace("package com.sounddeck.vr", "package com.sounddeck.mobile")
+pcm = pcm.replace(
+    "suspend fun stream(file: File, track: AudioTrack, volume: Float)",
+    "suspend fun stream(file: File, track: AudioTrack, volume: () -> Float)"
+)
+pcm = pcm.replace(
+    "        track: AudioTrack,\n        volume: Float\n    ) {\n        val rate =",
+    "        track: AudioTrack,\n        volume: () -> Float\n    ) {\n        val rate ="
+)
+pcm = pcm.replace(
+    "volume = volume.coerceIn(0f, 1f)",
+    "volume = volume().coerceIn(0f, 1f)"
+)
+pcm = pcm.replace(
+    "convertToTargetPcm(bytes, rate, channels, encoding, volume)",
+    "convertToTargetPcm(bytes, rate, channels, encoding, volume().coerceIn(0f, 1f))"
+)
+if "suspend fun stream(file: File, track: AudioTrack, volume: () -> Float)" not in pcm:
+    raise SystemExit("Could not update PCM stream volume provider")
+if "volume: () -> Float" not in pcm:
+    raise SystemExit("Could not update raw PCM volume provider")
+if "volume = volume().coerceIn(0f, 1f)" not in pcm:
+    raise SystemExit("Could not update decoded audio gain")
+if "encoding, volume().coerceIn(0f, 1f)" not in pcm:
+    raise SystemExit("Could not update raw audio gain")
 pcm_file.write_text(pcm, encoding="utf-8")
 
 gradle_file = app_dir / "build.gradle.kts"
