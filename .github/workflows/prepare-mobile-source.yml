@@ -1,0 +1,38 @@
+name: Inspect and prepare mobile source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out mobile repository
+        uses: actions/checkout@v4
+
+      - name: Download the existing SoundDeckVR project archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/kaiblazemoore1-crypto/SoundDeckVR/main/SoundDeckVR_VirtuMic_GitHub_Build.zip" \
+            --output source-project.zip
+          mkdir extracted
+          unzip -q source-project.zip -d extracted
+          echo "Files included in the original Android project:"
+          find extracted -type f -not -path '*/.gradle/*' | sort
+
+      - name: Upload original source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: sounddeck-original-source
+          path: |
+            source-project.zip
+            extracted/
+          if-no-files-found: error
+          retention-days: 7
